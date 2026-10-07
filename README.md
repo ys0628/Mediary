@@ -7,6 +7,11 @@
 - 완료되면 Pull Request로 main에 합치기
 - 인증키(`.env`)는 절대 올리지 않기
 
+## 신규 패키지 추가 필요 시
+- 사전에 공유
+- 1명이 `app/`폴더 이동 후 `flutter pub add <패키지명>`으로 설치, `git add .` → `git commit` → `git push`
+- 나머지: `git pull`, `app/`폴더에서 `flutter pub get`
+
 ## 폴더 구조
 - app/: Flutter 앱
 - server/: Express 서버 (예정)
