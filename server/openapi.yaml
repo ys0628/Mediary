@@ -1,0 +1,355 @@
+openapi: 3.0.3
+info:
+  title: 의약품 통합 조회 API
+  version: 1.0.0
+  description: |
+    공공데이터포털(식약처) 3개 서비스를 Express 서버가 프록시하고, 필드명을 통일해 반환합니다.
+
+    | 서비스 키 | 원본 서비스 |
+    |---|---|
+    | dur | DURPrdlstInfoService03 (DUR 품목정보 / 병용금기) |
+    | permit | DrugPrdtPrmsnInfoService08 (의약품 제품 허가정보) |
+    | easydrug | DrbEasyDrugInfoService (e약은요) |
+
+    **공통 규칙**
+    - 응답 필드는 camelCase로 통일되며, 빈 문자열은 `null`, `itemSeq`는 문자열, `totalCount`는 숫자입니다.
+    - 검색 파라미터는 서비스와 관계없이 `itemName`, `entpName`, `itemSeq`를 사용합니다.
+    - 공공데이터포털 인증키(`SERVICE_KEY`)는 서버 환경변수로만 관리되며 클라이언트는 전달하지 않습니다.
+    - 의약품 정보는 참고용이며, 복용·병용 판단은 의사·약사와 상의해야 합니다. (출처: 식품의약품안전처)
+servers:
+  - url: http://localhost:3000
+    description: 로컬 개발
+tags:
+  - name: DUR
+    description: 의약품안전사용서비스
+  - name: Permit
+    description: 제품 허가정보
+  - name: EasyDrug
+    description: e약은요 (의약품개요정보)
+  - name: Overview
+    description: 통합 조회
+
+paths:
+  /api/dur/durprdlist:
+    get:
+      tags: [DUR]
+      summary: DUR 품목정보 조회
+      operationId: getDurProducts
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/rows'
+        - $ref: '#/components/parameters/raw'
+        - $ref: '#/components/parameters/itemName'
+        - $ref: '#/components/parameters/entpName'
+        - $ref: '#/components/parameters/itemSeq'
+        - $ref: '#/components/parameters/bizrno'
+        - $ref: '#/components/parameters/startChangeDate'
+        - $ref: '#/components/parameters/endChangeDate'
+      responses:
+        '200':
+          $ref: '#/components/responses/DrugList'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/dur/usjnttaboo:
+    get:
+      tags: [DUR]
+      summary: 병용금기 정보 조회
+      operationId: getUsjntTaboo
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/rows'
+        - $ref: '#/components/parameters/raw'
+        - name: typeName
+          in: query
+          description: DUR 유형명 (예 병용금기)
+          schema: { type: string }
+        - name: ingrCode
+          in: query
+          description: DUR 성분코드
+          schema: { type: string }
+        - $ref: '#/components/parameters/itemName'
+        - $ref: '#/components/parameters/itemSeq'
+        - $ref: '#/components/parameters/bizrno'
+        - $ref: '#/components/parameters/startChangeDate'
+        - $ref: '#/components/parameters/endChangeDate'
+      responses:
+        '200':
+          description: 병용금기 목록
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TabooListResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/permits:
+    get:
+      tags: [Permit]
+      summary: 의약품 제품 허가정보 목록
+      operationId: getPermits
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/rows'
+        - $ref: '#/components/parameters/raw'
+        - $ref: '#/components/parameters/itemName'
+        - $ref: '#/components/parameters/entpName'
+        - $ref: '#/components/parameters/itemSeq'
+      responses:
+        '200':
+          $ref: '#/components/responses/DrugList'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/permits/detail:
+    get:
+      tags: [Permit]
+      summary: 의약품 제품 허가 상세정보
+      operationId: getPermitDetail
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/rows'
+        - $ref: '#/components/parameters/raw'
+        - name: itemSeq
+          in: query
+          required: true
+          description: 품목기준코드
+          schema: { type: string, example: '200808876' }
+      responses:
+        '200':
+          $ref: '#/components/responses/DrugList'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/easydrug:
+    get:
+      tags: [EasyDrug]
+      summary: e약은요 (효능·사용법·주의사항) 조회
+      operationId: getEasyDrug
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/rows'
+        - $ref: '#/components/parameters/raw'
+        - $ref: '#/components/parameters/itemName'
+        - $ref: '#/components/parameters/entpName'
+        - $ref: '#/components/parameters/itemSeq'
+        - name: efcyQesitm
+          in: query
+          description: 효능 키워드 검색
+          schema: { type: string }
+      responses:
+        '200':
+          $ref: '#/components/responses/DrugList'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/drug-overview:
+    get:
+      tags: [Overview]
+      summary: 품목명으로 3개 API 통합 조회 (itemSeq 기준 병합)
+      description: |
+        dur / permit / easydrug 를 동시에 호출(각 최대 5건)하고 `itemSeq`가 같은 항목을 하나로 합칩니다.
+        일부 API가 실패해도 나머지 결과는 200으로 반환하고, 실패 사유는 `errors`에 담습니다.
+        필드가 겹치면 dur → permit → easydrug 순으로 먼저 값이 있는 쪽을 사용합니다.
+      operationId: getDrugOverview
+      parameters:
+        - name: itemName
+          in: query
+          required: true
+          description: 품목명 (부분 일치)
+          schema: { type: string, example: 타이레놀 }
+        - $ref: '#/components/parameters/raw'
+      responses:
+        '200':
+          description: 병합된 조회 결과
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverviewResponse'
+              example:
+                count: 1
+                items:
+                  - itemSeq: '200808876'
+                    itemName: 타이레놀정500밀리그램
+                    entpName: 한국존슨앤드존슨판매(유)
+                    permitDate: '20081015'
+                    efficacy: 감기로 인한 발열 및 동통, 두통 ...
+                    sources: [dur, permit, easydrug]
+                errors: {}
+        '400':
+          description: itemName 누락
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: itemName 필요
+
+components:
+  parameters:
+    page:
+      name: page
+      in: query
+      description: 페이지 번호
+      schema: { type: integer, minimum: 1, default: 1 }
+    rows:
+      name: rows
+      in: query
+      description: 페이지당 건수
+      schema: { type: integer, minimum: 1, default: 10 }
+    raw:
+      name: raw
+      in: query
+      description: '`1`이면 각 항목에 원본 필드를 `_raw`로 포함 (디버깅용)'
+      schema: { type: string, enum: ['1'] }
+    itemName:
+      name: itemName
+      in: query
+      description: 품목명
+      schema: { type: string, example: 타이레놀 }
+    entpName:
+      name: entpName
+      in: query
+      description: 업체명
+      schema: { type: string }
+    itemSeq:
+      name: itemSeq
+      in: query
+      description: 품목기준코드
+      schema: { type: string }
+    bizrno:
+      name: bizrno
+      in: query
+      description: 사업자등록번호
+      schema: { type: string }
+    startChangeDate:
+      name: start_change_date
+      in: query
+      description: 변경일 검색 시작 (YYYYMMDD)
+      schema: { type: string, example: '20240101' }
+    endChangeDate:
+      name: end_change_date
+      in: query
+      description: 변경일 검색 종료 (YYYYMMDD)
+      schema: { type: string, example: '20241231' }
+
+  responses:
+    DrugList:
+      description: 의약품 목록
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DrugListResponse'
+    ServerError:
+      description: 서버 또는 공공데이터포털 호출 오류
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            message: 'API 요청 실패(permit): 400 ...'
+
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    DrugListResponse:
+      type: object
+      required: [totalCount, items]
+      properties:
+        totalCount: { type: integer, description: 전체 검색 건수 }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Drug'
+
+    TabooListResponse:
+      type: object
+      required: [totalCount, items]
+      properties:
+        totalCount: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Taboo'
+
+    OverviewResponse:
+      type: object
+      required: [count, items, errors]
+      properties:
+        count: { type: integer, description: 병합 후 항목 수 }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Drug'
+        errors:
+          type: object
+          description: 실패한 서비스별 오류 메시지 (없으면 빈 객체)
+          additionalProperties: { type: string }
+          example:
+            permit: 'API 요청 실패(permit): 400 ...'
+
+    Drug:
+      type: object
+      description: |
+        통일된 의약품 항목. 서비스에 따라 일부 필드는 없거나 null 일 수 있습니다.
+        아래에 없는 필드도 원본에서 camelCase로 변환되어 포함될 수 있습니다.
+      additionalProperties: true
+      properties:
+        itemSeq: { type: string, nullable: true, description: 품목기준코드 }
+        itemName: { type: string, nullable: true, description: 품목명 }
+        itemEngName: { type: string, nullable: true }
+        entpName: { type: string, nullable: true, description: 업체명 }
+        bizrno: { type: string, nullable: true, description: 사업자등록번호 }
+        permitDate: { type: string, nullable: true, description: 허가일 (원본 ITEM_PERMIT_DATE) }
+        etcOtcName: { type: string, nullable: true, description: 전문/일반 구분 }
+        className: { type: string, nullable: true, description: 분류명 }
+        chart: { type: string, nullable: true, description: 성상 }
+        packUnit: { type: string, nullable: true, description: 포장단위 }
+        ingredients: { type: string, nullable: true, description: 원료성분 (원본 MATERIAL_NAME) }
+        mainIngredient: { type: string, nullable: true, description: 주성분 (원본 MAIN_ITEM_INGR) }
+        storage: { type: string, nullable: true, description: 저장방법 }
+        validTerm: { type: string, nullable: true, description: 유효기간 }
+        ediCode: { type: string, nullable: true }
+        barCode: { type: string, nullable: true }
+        atcCode: { type: string, nullable: true }
+        cancelDate: { type: string, nullable: true }
+        changeDate: { type: string, nullable: true }
+        efficacy: { type: string, nullable: true, description: 효능 (e약은요) }
+        useMethod: { type: string, nullable: true, description: 사용법 (e약은요) }
+        warning: { type: string, nullable: true, description: 경고 (e약은요) }
+        precautions: { type: string, nullable: true, description: 사용상 주의사항 (e약은요) }
+        interaction: { type: string, nullable: true, description: 상호작용 (e약은요) }
+        sideEffect: { type: string, nullable: true, description: 부작용 (e약은요) }
+        openDate: { type: string, nullable: true, description: 공개일 (e약은요) }
+        updateDate: { type: string, nullable: true, description: 수정일 (e약은요) }
+        image: { type: string, nullable: true, description: 낱알 이미지 URL }
+        sources:
+          type: array
+          description: 통합 조회에서만 포함. 이 항목을 구성한 서비스
+          items: { type: string, enum: [dur, permit, easydrug] }
+        _raw:
+          type: object
+          description: '`raw=1`일 때만 포함되는 원본 응답'
+          additionalProperties: true
+
+    Taboo:
+      type: object
+      description: 병용금기 항목. 아래 외 필드도 camelCase로 포함될 수 있습니다.
+      additionalProperties: true
+      properties:
+        typeName: { type: string, nullable: true, description: DUR 유형 }
+        ingrCode: { type: string, nullable: true }
+        ingrKorName: { type: string, nullable: true }
+        ingrEngName: { type: string, nullable: true }
+        itemSeq: { type: string, nullable: true }
+        itemName: { type: string, nullable: true }
+        entpName: { type: string, nullable: true }
+        prohibitContent: { type: string, nullable: true, description: 금기 내용 }
+        remark: { type: string, nullable: true }
+        _raw:
+          type: object
+          additionalProperties: true
