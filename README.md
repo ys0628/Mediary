@@ -14,4 +14,4 @@
 
 ## 폴더 구조
 - app/: Flutter 앱
-- server/: Express 서버 (예정)
+- server/: Express 서버
