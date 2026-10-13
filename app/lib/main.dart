@@ -138,9 +138,6 @@ class _OcrTestTabState extends State<OcrTestTab> {
     try {
       final XFile? pickedFile = await _picker.pickImage(
         source: source,
-        maxWidth: 600,   // 해상도 최적화 (600px)
-        maxHeight: 600,
-        imageQuality: 50, // 용량 압축
       );
 
       if (pickedFile == null) return;
