@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import '../utils/barcode_utils.dart';
 
 class CameraTestMainPage extends StatelessWidget {
   const CameraTestMainPage({super.key});
@@ -33,7 +34,7 @@ class CameraTestMainPage extends StatelessWidget {
 }
 
 // ==========================================
-// 1. 기존 바코드 테스트 탭
+// 1. 바코드 테스트 탭 (중복 처리 방지 + 표준코드 변환)
 // ==========================================
 class BarcodeTestTab extends StatefulWidget {
   const BarcodeTestTab({super.key});
@@ -43,7 +44,46 @@ class BarcodeTestTab extends StatefulWidget {
 }
 
 class _BarcodeTestTabState extends State<BarcodeTestTab> {
-  String result = '바코드를 비춰 주세요';
+  final MobileScannerController _controller = MobileScannerController();
+  bool _handled = false; // 이미 처리했는지 표시
+  String result = '약 상자의 바코드를 비춰 주세요';
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return; // 처리 후 들어오는 감지는 무시
+
+    for (final b in capture.barcodes) {
+      final raw = b.rawValue;
+      if (raw == null) continue;
+
+      final code = BarcodeUtils.toStandardCode(raw);
+      debugPrint('감지: $raw (${b.format}) → $code');
+
+      if (code != null) {
+        _handled = true;
+        _controller.stop(); // 카메라 멈춤
+        setState(() {
+          result = '표준코드: $code\n원본: $raw\n형식: ${b.format}';
+        });
+        debugPrint('처리 완료: $code');
+        return;
+      }
+    }
+    // 의약품 코드가 아니면 아무것도 안 하고 계속 스캔
+  }
+
+  void _rescan() {
+    setState(() {
+      _handled = false;
+      result = '약 상자의 바코드를 비춰 주세요';
+    });
+    _controller.start();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,25 +91,29 @@ class _BarcodeTestTabState extends State<BarcodeTestTab> {
       children: [
         Expanded(
           child: MobileScanner(
-            onDetect: (capture) {
-              if (capture.barcodes.isEmpty) return;
-              final b = capture.barcodes.first;
-              setState(() {
-                result = '값: ${b.rawValue}\n형식: ${b.format}';
-              });
-            },
+            controller: _controller,
+            onDetect: _onDetect,
           ),
         ),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            child: Text(
-              result,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-              textAlign: TextAlign.center,
+            child: Column(
+              children: [
+                Text(
+                  result,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: _handled ? _rescan : null,
+                  child: const Text('다시 찍기'),
+                ),
+              ],
             ),
           ),
         ),

@@ -1,5 +1,6 @@
 class BarcodeUtils {
-  /// 스캔 원본 값 → 13자리 의약품 표준코드 (아니면 null)
+  /// 스캔 원본 값 → 13자리 국내(880) EAN-13 코드 (형식이 아니면 null)
+ /// 의약품인지는 이 함수로 판단할 수 없으며, 서버 조회 결과로 확인한다.
   static String? toStandardCode(String raw) {
     final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
 
