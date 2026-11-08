@@ -1,0 +1,91 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
+
+class NotificationService {
+  NotificationService._();
+  static final NotificationService instance = NotificationService._();
+
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+
+  AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+  static const NotificationDetails _details = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'medication_reminder', // 채널 ID
+      '복약 알림', // 채널 이름 (폰 설정 화면에 보임)
+      channelDescription: '약 복용 시간을 알려 줍니다',
+      importance: Importance.max,
+      priority: Priority.high,
+    ),
+  );
+
+  /// 앱 시작 시 한 번 호출
+  Future<void> init() async {
+    // 1) 시간대 설정
+    tz.initializeTimeZones();
+    try {
+      final timezone = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(timezone.identifier));
+    } catch (e) {
+      debugPrint('시간대 확인 실패, Asia/Seoul로 설정: $e');
+      tz.setLocalLocation(tz.getLocation('Asia/Seoul'));
+    }
+
+    // 2) 플러그인 초기화
+    const settings = InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    );
+    await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: (response) {
+        debugPrint('알림 탭: ${response.payload}');
+      },
+    );
+  }
+
+  /// 알림 표시 권한 요청 (Android 13+)
+  Future<bool> requestNotificationPermission() async =>
+      await _android?.requestNotificationsPermission() ?? false;
+
+  /// 정확한 알람 권한이 있는지 확인
+  Future<bool> canScheduleExact() async =>
+      await _android?.canScheduleExactNotifications() ?? false;
+
+  /// 정확한 알람 권한 설정 화면 열기
+  Future<void> requestExactAlarmPermission() async {
+    await _android?.requestExactAlarmsPermission();
+  }
+
+  /// 지금으로부터 delay 뒤에 알림 예약, 예정 시각을 돌려줌
+  Future<tz.TZDateTime> scheduleAfter({
+    required int id,
+    required Duration delay,
+    required String title,
+  }) async {
+    final when = tz.TZDateTime.now(tz.local).add(delay);
+    final hhmm =
+        '${when.hour}:${when.minute.toString().padLeft(2, '0')}';
+
+    await _plugin.zonedSchedule(
+      id: id,
+      title: title,
+      body: '약 드실 시간이에요 (예정 시각 $hhmm)',
+      scheduledDate: when,
+      notificationDetails: _details,
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      payload: 'test:$id',
+    );
+    return when;
+  }
+
+  Future<List<PendingNotificationRequest>> pending() =>
+      _plugin.pendingNotificationRequests();
+
+  Future<void> cancelAll() => _plugin.cancelAll();
+}
