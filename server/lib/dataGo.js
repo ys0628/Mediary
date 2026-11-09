@@ -2,6 +2,7 @@ const SERVICES = {
   dur: 'https://apis.data.go.kr/1471000/DURPrdlstInfoService03',
   permit: 'https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService08',
   easydrug: 'https://apis.data.go.kr/1471000/DrbEasyDrugInfoService',
+  irdnt: 'https://apis.data.go.kr/1471000/DURIrdntInfoService03', // DUR 성분정보
 };
 
 async function callApi(service, operation, params = {}) {
@@ -45,12 +46,18 @@ async function callApi(service, operation, params = {}) {
 }
 
 // items가 배열 / { item: [...] } / 단일 객체 / undefined 어느 쪽이든 배열로 통일
+// DUR 성분정보처럼 배열 원소가 { item: {...} } 로 한 번 더 감싸져 오는 경우도 풀어준다.
 function toArray(items) {
   if (!items) return [];
-  if (Array.isArray(items)) return items;
-  if (Array.isArray(items.item)) return items.item;
-  if (items.item) return [items.item];
-  return [items];
+  let list;
+  if (Array.isArray(items)) list = items;
+  else if (Array.isArray(items.item)) list = items.item;
+  else if (items.item) list = [items.item];
+  else list = [items];
+  return list.map((x) => {
+    const keys = x && typeof x === 'object' ? Object.keys(x) : [];
+    return keys.length === 1 && keys[0] === 'item' && x.item && typeof x.item === 'object' ? x.item : x;
+  });
 }
 
 module.exports = { callApi, toArray };
