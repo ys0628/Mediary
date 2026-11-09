@@ -4,6 +4,7 @@
  * 응답 필드 통일 규칙
  *   1) 모든 키를 camelCase 로 변환      ITEM_SEQ → itemSeq, ENTP_NAME → entpName
  *   2) 서비스마다 이름이 다른 필드는 ALIASES 로 대표 이름에 맞춤
+ *      같은 원본 이름이 서비스마다 다른 뜻이면 SERVICE_ALIASES 로 서비스별로 맞춤 (예: MIX)
  *   3) 빈 문자열은 null 로 통일
  *   4) itemSeq 는 항상 문자열
  *
@@ -43,13 +44,27 @@ const ALIASES = {
   // 병용금기
   prohbtContent: 'prohibitContent',
   mixtureIngrKorName: 'mixIngrKorName',
+  // 병용금기 - 원료 성분 / 분류 (DUR 성분정보는 ORI·CLASS, 다른 오퍼레이션은 ORI_INGR·CLASS_NAME)
+  ori: 'oriIngr',
+  mixtureOri: 'mixtureOriIngr',
+  class: 'className',
+  mixtureClass: 'mixtureClassName',
 };
 
-function normalizeItem(item, { keepRaw = false } = {}) {
+// 같은 원본 필드명이 서비스마다 다른 뜻인 경우 (ALIASES 보다 먼저 적용)
+//   MIX : DUR 품목정보에서는 단일/복합 구분, DUR 성분정보에서는 복합 구성 성분 목록
+//   → 단일/복합 구분은 mixType / mixtureMixType, 복합 구성 성분은 mixIngr / mixtureMixIngr 로 통일
+const SERVICE_ALIASES = {
+  dur: { mix: 'mixType', mixtureMix: 'mixtureMixType' },
+  irdnt: { mix: 'mixIngr', mixtureMix: 'mixtureMixIngr' },
+};
+
+function normalizeItem(item, { keepRaw = false, service = null } = {}) {
+  const serviceAliases = SERVICE_ALIASES[service] ?? {};
   const out = {};
   for (const [k, v] of Object.entries(item ?? {})) {
     const camel = toCamel(k);
-    const key = ALIASES[camel] ?? camel;
+    const key = serviceAliases[camel] ?? ALIASES[camel] ?? camel;
     let value = v === '' ? null : v;
     if (key === 'itemSeq' && value != null) value = String(value);
     out[key] = value;
@@ -70,6 +85,7 @@ const PARAM_MAP = {
   dur: {},
   permit: { itemName: 'item_name', entpName: 'entp_name', itemSeq: 'item_seq' },
   easydrug: {},
+  irdnt: {},
 };
 
 function toServiceParams(service, params = {}) {
