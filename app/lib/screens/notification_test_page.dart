@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/notification_service.dart';
+import '../utils/notification_payload.dart';
 
 class NotificationTestPage extends StatefulWidget {
   const NotificationTestPage({super.key});
@@ -14,6 +15,7 @@ class _NotificationTestPageState extends State<NotificationTestPage> {
   final List<String> _log = [];
 
   void _addLog(String text) {
+    if (!mounted) return;
     final now = TimeOfDay.now().format(context);
     setState(() => _log.insert(0, '[$now] $text'));
   }
@@ -40,11 +42,12 @@ class _NotificationTestPageState extends State<NotificationTestPage> {
         id: id,
         delay: delay,
         title: '[테스트 $label] 복약 알림',
+        payload: NotificationPayload(scheduleId: id).encode(),
       );
-      if (!mounted) return; // ← 추가: 화면이 닫혔으면 중단
+      if (!mounted) return;
       _addLog('알림 $label 예약 → ${TimeOfDay.fromDateTime(when).format(context)}');
     } catch (e) {
-      if (!mounted) return; // ← 추가
+      if (!mounted) return;
       _addLog('알림 $label 예약 실패: $e');
     }
   }
@@ -59,6 +62,12 @@ class _NotificationTestPageState extends State<NotificationTestPage> {
     _addLog('모든 알림 취소');
   }
 
+  String _describe(String? raw) {
+    if (raw == null) return '없음';
+    final p = NotificationPayload.decode(raw);
+    return p == null ? '알 수 없는 형식 ($raw)' : '일정 ID ${p.scheduleId}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -66,6 +75,13 @@ class _NotificationTestPageState extends State<NotificationTestPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text('앱 실행 원인 알림: ${_describe(_service.launchPayload)}'),
+          ValueListenableBuilder<String?>(
+            valueListenable: _service.tappedPayload,
+            builder: (_, value, _) =>
+                Text('실행 중 탭한 알림: ${_describe(value)}'),
+          ),
+          const Divider(height: 32),
           Text(_permission, style: const TextStyle(fontSize: 16)),
           const SizedBox(height: 8),
           ElevatedButton(
@@ -82,12 +98,12 @@ class _NotificationTestPageState extends State<NotificationTestPage> {
           ),
           const Divider(height: 32),
           ElevatedButton(
-            onPressed: () => _schedule(1, 'A', const Duration(minutes: 2)),
-            child: const Text('알림 A: 2분 뒤 (앱 종료 테스트)'),
+            onPressed: () => _schedule(1, 'A', const Duration(minutes: 1)),
+            child: const Text('알림 A: 1분 뒤 (앱 종료 테스트)'),
           ),
           ElevatedButton(
-            onPressed: () => _schedule(2, 'B', const Duration(minutes: 15)),
-            child: const Text('알림 B: 15분 뒤 (재부팅 테스트)'),
+            onPressed: () => _schedule(2, 'B', const Duration(minutes: 5)),
+            child: const Text('알림 B: 5분 뒤 (재부팅 테스트)'),
           ),
           OutlinedButton(
             onPressed: _showPending,

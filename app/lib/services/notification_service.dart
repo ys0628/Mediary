@@ -10,6 +10,11 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  /// 앱이 꺼져 있다가 알림으로 켜졌다면 그 payload
+  String? launchPayload;
+
+  /// 앱이 켜져 있을 때 알림을 누르면 여기에 payload가 들어옴
+  final ValueNotifier<String?> tappedPayload = ValueNotifier(null);
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _plugin.resolvePlatformSpecificImplementation<
@@ -41,12 +46,21 @@ class NotificationService {
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
+
     await _plugin.initialize(
       settings: settings,
       onDidReceiveNotificationResponse: (response) {
-        debugPrint('알림 탭: ${response.payload}');
+        debugPrint('알림 탭(실행 중): ${response.payload}');
+        tappedPayload.value = response.payload;
       },
     );
+
+    // 앱이 알림 때문에 켜졌는지 확인
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    if (details?.didNotificationLaunchApp ?? false) {
+      launchPayload = details!.notificationResponse?.payload;
+      debugPrint('알림으로 앱 실행: $launchPayload');
+    }
   }
 
   /// 알림 표시 권한 요청 (Android 13+)
@@ -67,6 +81,7 @@ class NotificationService {
     required int id,
     required Duration delay,
     required String title,
+    required String payload,
   }) async {
     final when = tz.TZDateTime.now(tz.local).add(delay);
     final hhmm =
@@ -79,7 +94,7 @@ class NotificationService {
       scheduledDate: when,
       notificationDetails: _details,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      payload: 'test:$id',
+      payload: payload,
     );
     return when;
   }
