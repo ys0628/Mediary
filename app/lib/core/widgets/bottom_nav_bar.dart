@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../constants/app_assets.dart';
 
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -16,9 +17,21 @@ class BottomNavBar extends StatelessWidget {
       selectedIndex: currentIndex,
       onDestinationSelected: onTap,
       destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), label: '홈'),
-        NavigationDestination(icon: Icon(Icons.medication_outlined), label: '내 약'),
-        NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: '복약캘린더'),
+        NavigationDestination(
+          icon: ImageIcon(AssetImage(AppAssets.icHome)),
+          selectedIcon: ImageIcon(AssetImage(AppAssets.icHomeFilled)),
+          label: '홈',
+        ),
+        NavigationDestination(
+          icon: ImageIcon(AssetImage(AppAssets.icPill)),
+          selectedIcon: ImageIcon(AssetImage(AppAssets.icPillFilled)),
+          label: '내 약',
+        ),
+        NavigationDestination(
+          icon: ImageIcon(AssetImage(AppAssets.icCalendar)),
+          selectedIcon: ImageIcon(AssetImage(AppAssets.icCalendarFilled)),
+          label: '복약캘린더',
+        ),
       ],
     );
   }

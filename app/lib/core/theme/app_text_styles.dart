@@ -35,5 +35,5 @@ class AppTextStyles {
     fontSize: 15, fontWeight: FontWeight.w500);
   // 약 정보 확인의 설명 부분
   static const infoValue = TextStyle(
-    fontSize: 18, fontWeight: FontWeight.w500, color: AppColors.today);
+    fontSize: 18, fontWeight: FontWeight.w500, color: AppColors.textPrimary);
 }
