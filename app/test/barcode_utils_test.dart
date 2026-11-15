@@ -15,7 +15,7 @@ void main() {
       expect(BarcodeUtils.toStandardCode(wrong), isNull);
     });
 
-    test('880으로 시작하지 않는 일반 상품 바코드는 null', () {
+    test('880으로 시작하지 않는 해외 상품 바코드는 null', () {
       expect(BarcodeUtils.toStandardCode('4006381333931'), isNull);
     });
 
