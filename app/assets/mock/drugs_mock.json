@@ -1,0 +1,35 @@
+[
+  {
+    "itemSeq": "100000001",
+    "itemName": "예시정 10mg",
+    "basic": { "image": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1Pvn3im1f27" },
+    "guide": {
+      "useMethod": "1일 1회 1정 식후 복용",
+      "easyText": "하루에 한 번, 밥 먹고 나서 1알 드세요."
+    },
+    "appearance": { "shape": "원형", "color": "하양", "printFront": "AB" },
+    "dur": { "taboo": [] }
+  },
+  {
+    "itemSeq": "100000002",
+    "itemName": "예시캡슐 5mg",
+    "basic": { "image": null },
+    "guide": {
+      "useMethod": "1일 2회 1캡슐 아침·저녁 식후 복용",
+      "easyText": "아침, 저녁 밥 먹고 나서 1알씩 드세요."
+    },
+    "appearance": { "shape": "장방형", "color": "노랑", "printFront": null },
+    "dur": { "taboo": null }
+  },
+  {
+    "itemSeq": "100000003",
+    "itemName": "예시시럽",
+    "basic": { "image": null },
+    "guide": {
+      "useMethod": "1회 10mL 1일 3회 복용",
+      "easyText": null
+    },
+    "appearance": { "shape": null, "color": null, "printFront": null },
+    "dur": { "taboo": null }
+  }
+]
