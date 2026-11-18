@@ -27,6 +27,9 @@ class NotificationService {
       channelDescription: '약 복용 시간을 알려 줍니다',
       importance: Importance.max,
       priority: Priority.high,
+      actions: <AndroidNotificationAction>[
+      AndroidNotificationAction('taken', '먹었어요', cancelNotification: true),
+      ],
     ),
   );
 
@@ -50,9 +53,14 @@ class NotificationService {
     await _plugin.initialize(
       settings: settings,
       onDidReceiveNotificationResponse: (response) {
+        if (response.actionId == 'taken') {
+          debugPrint('[FG] 먹었어요: ${response.payload}');
+          return; // 버튼은 화면 이동 없이 기록만
+        }
         debugPrint('알림 탭(실행 중): ${response.payload}');
         tappedPayload.value = response.payload;
       },
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
 
     // 앱이 알림 때문에 켜졌는지 확인
@@ -103,4 +111,11 @@ class NotificationService {
       _plugin.pendingNotificationRequests();
 
   Future<void> cancelAll() => _plugin.cancelAll();
+}
+
+@pragma('vm:entry-point')
+void notificationTapBackground(NotificationResponse response) {
+  if (response.actionId == 'taken') {
+    debugPrint('[BG] 먹었어요: ${response.payload}');
+  }
 }
