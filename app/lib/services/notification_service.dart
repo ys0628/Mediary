@@ -1,8 +1,10 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import 'intake_actions.dart';
 
 class NotificationService {
   NotificationService._();
@@ -55,7 +57,8 @@ class NotificationService {
       onDidReceiveNotificationResponse: (response) {
         if (response.actionId == 'taken') {
           debugPrint('[FG] 먹었어요: ${response.payload}');
-          return; // 버튼은 화면 이동 없이 기록만
+          recordTakenFromPayload(response.payload);
+          return;
         }
         debugPrint('알림 탭(실행 중): ${response.payload}');
         tappedPayload.value = response.payload;
@@ -114,8 +117,10 @@ class NotificationService {
 }
 
 @pragma('vm:entry-point')
-void notificationTapBackground(NotificationResponse response) {
+Future<void> notificationTapBackground(NotificationResponse response) async {
   if (response.actionId == 'taken') {
+    DartPluginRegistrant.ensureInitialized();
     debugPrint('[BG] 먹었어요: ${response.payload}');
+    await recordTakenFromPayload(response.payload);
   }
 }

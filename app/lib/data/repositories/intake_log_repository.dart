@@ -18,4 +18,38 @@ class IntakeLogRepository {
     );
     return rows.map(IntakeLog.fromMap).toList();
   }
+
+  // '먹었어요' 처리. 같은 약·같은 예정 시각 기록이 있으면 갱신, 없으면 새로 추가
+  Future<void> markTaken({
+    required int medicineId,
+    required DateTime scheduledAt,
+  }) async {
+    final db = await AppDatabase.instance.database;
+
+    // 초·밀리초를 버려서 같은 예정 시각이면 항상 같은 문자열이 되도록
+    final scheduled = DateTime(
+      scheduledAt.year,
+      scheduledAt.month,
+      scheduledAt.day,
+      scheduledAt.hour,
+      scheduledAt.minute,
+    ).toIso8601String();
+    final now = DateTime.now().toIso8601String();
+
+    final updated = await db.update(
+      'intake_log',
+      {'taken_at': now, 'status': 'taken'},
+      where: 'medicine_id = ? AND scheduled_at = ?',
+      whereArgs: [medicineId, scheduled],
+    );
+
+    if (updated == 0) {
+      await db.insert('intake_log', {
+        'medicine_id': medicineId,
+        'scheduled_at': scheduled,
+        'taken_at': now,
+        'status': 'taken',
+      });
+    }
+  }
 }
