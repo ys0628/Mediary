@@ -1,8 +1,10 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import 'intake_actions.dart';
 
 class NotificationService {
   NotificationService._();
@@ -27,6 +29,9 @@ class NotificationService {
       channelDescription: '약 복용 시간을 알려 줍니다',
       importance: Importance.max,
       priority: Priority.high,
+      actions: <AndroidNotificationAction>[
+      AndroidNotificationAction('taken', '먹었어요', cancelNotification: true),
+      ],
     ),
   );
 
@@ -50,9 +55,15 @@ class NotificationService {
     await _plugin.initialize(
       settings: settings,
       onDidReceiveNotificationResponse: (response) {
+        if (response.actionId == 'taken') {
+          debugPrint('[FG] 먹었어요: ${response.payload}');
+          recordTakenFromPayload(response.payload);
+          return;
+        }
         debugPrint('알림 탭(실행 중): ${response.payload}');
         tappedPayload.value = response.payload;
       },
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
 
     // 앱이 알림 때문에 켜졌는지 확인
@@ -103,4 +114,13 @@ class NotificationService {
       _plugin.pendingNotificationRequests();
 
   Future<void> cancelAll() => _plugin.cancelAll();
+}
+
+@pragma('vm:entry-point')
+Future<void> notificationTapBackground(NotificationResponse response) async {
+  if (response.actionId == 'taken') {
+    DartPluginRegistrant.ensureInitialized();
+    debugPrint('[BG] 먹었어요: ${response.payload}');
+    await recordTakenFromPayload(response.payload);
+  }
 }
