@@ -12,6 +12,7 @@ class AppColors {
   static const background = Color(0xFFF4FAF7);
   static const surface = Color(0xFFFFFFFF);
   static const border = Color(0x8038A88D);  //primary 50% 투명도
+  static const imageBackground = Color(0xFFE9E9E9);
 
   // 텍스트
   static const textPrimary = Color(0xFF01153B);
