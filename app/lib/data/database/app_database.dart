@@ -16,7 +16,7 @@ class AppDatabase {
     final path = join(await getDatabasesPath(), 'medi_app.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -29,6 +29,10 @@ class AppDatabase {
             dose TEXT,
             start_date TEXT,
             end_date TEXT,
+            easy_text TEXT,
+            image TEXT,
+            shape TEXT,
+            color TEXT,
             created_at TEXT NOT NULL
           )
         ''');
@@ -58,6 +62,14 @@ class AppDatabase {
             is_pregnant INTEGER NOT NULL DEFAULT 0
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE medicine ADD COLUMN easy_text TEXT');
+          await db.execute('ALTER TABLE medicine ADD COLUMN image TEXT');
+          await db.execute('ALTER TABLE medicine ADD COLUMN shape TEXT');
+          await db.execute('ALTER TABLE medicine ADD COLUMN color TEXT');
+        }
       },
     );
   }
