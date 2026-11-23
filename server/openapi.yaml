@@ -190,7 +190,7 @@ paths:
       tags: [Overview]
       summary: 의약품 바코드(13자리)로 단일 통합 JSON 조회
       description: |
-        의약품 표준코드(GTIN-13, 13자리 숫자)로 품목을 찾은 뒤, DUR 품목정보 · 허가정보 · e약은요 · 병용금기를
+        의약품 표준코드(GTIN-13, 13자리 숫자)로 품목을 찾은 뒤, DUR 품목정보 · 허가정보 · e약은요 · 낱알식별 · 병용금기를
         동시에 호출해 의약품 1건을 하나의 JSON(`UnifiedDrug`)으로 반환합니다.
 
         **바코드 → 품목기준코드 변환**
@@ -246,6 +246,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BarcodeNotFound'
+
+  /api/barcode/{barcode}/easy-guide:
+    get:
+      tags: [Overview]
+      summary: 쉬운 복약 안내 (Gemini)
+      description: |
+        바코드의 의약품을 조회한 뒤, e약은요 복약 정보(효능·복용법·경고·주의사항·상호작용·부작용)를
+        Google Gemini 로 이해하기 쉽게 다시 쓴 글을 `guide.easyText`로 돌려줍니다. 항목별 방식과 검사 내용은 `UnifiedDrug.guide.easyText` 설명을 참고하세요.
+
+        - 식약처 상세 정보가 이 바코드의 의약품으로 확인된 경우(`lookup.detail = included`)에만 만듭니다.
+        - 처음 요청한 의약품은 몇 초 걸릴 수 있습니다. 결과는 7일간 서버에 보관하며, 이후에는 바로 응답하고
+          바코드 조회(`/api/barcode/{barcode}`)의 `guide.easyText`에도 포함됩니다.
+        - 바코드 형식 오류·의약품 없음 등은 바코드 조회와 같은 상태 코드·응답을 돌려줍니다.
+        - 서버 `.env`에 `GEMINI_API_KEY`가 필요합니다.
+      operationId: getEasyGuideByBarcode
+      parameters:
+        - name: barcode
+          in: path
+          required: true
+          description: 의약품 표준코드 13자리
+          schema: { type: string, example: '8806411123459' }
+      responses:
+        '200':
+          description: 생성 결과 (`status`가 ok 가 아니면 `guide.easyText`는 null, 사유는 `message`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EasyGuideResponse'
+        '400':
+          description: 바코드 형식 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 일치하는 의약품 없음 (바코드 조회와 같음)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BarcodeNotFound'
+        '502':
+          description: 'Gemini 호출 실패 (`status: error`)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EasyGuideResponse'
+        '503':
+          description: 'GEMINI_API_KEY 미설정 (`status: not_configured`), 또는 표준코드 조회 문제(바코드 조회와 같음)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EasyGuideResponse'
 
   /api/barcode/taboo-check:
     get:
@@ -329,6 +381,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
 
 components:
   parameters:
@@ -486,7 +539,7 @@ components:
       description: |
         의약품 1건을 담은 통합 JSON. 키 구조는 항상 동일하며 값이 없으면 null 입니다.
         그룹에 속하지 않는 필드는 `extra`에 보관됩니다.
-      required: [itemSeq, itemName, entpName, basic, permit, guide, dur, extra, sources]
+      required: [itemSeq, itemName, entpName, basic, appearance, permit, guide, dur, extra, sources]
       properties:
         itemSeq: { type: string, nullable: true }
         itemName: { type: string, nullable: true }
@@ -508,7 +561,32 @@ components:
             barCode: { type: string, nullable: true, description: 포장단위별 바코드가 여러 개일 수 있음 }
             ediCode: { type: string, nullable: true }
             atcCode: { type: string, nullable: true }
-            image: { type: string, nullable: true }
+            image:
+              type: string
+              nullable: true
+              description: 낱알 사진 URL. e약은요 사진을 우선 쓰고, 없으면 의약품 낱알식별(ITEM_IMAGE) 사진
+        appearance:
+          type: object
+          description: |
+            낱알 외형 (의약품 낱알식별 MdcinGrnIdntfcInfoService03). 낱알식별 정보가 없는 약은 모두 null.
+            나머지 낱알식별 필드는 `extra`에 아래 이름으로 들어갑니다.
+            | 원본 | extra 키 |
+            |---|---|
+            | PRINT_BACK | printBack |
+            | COLOR_CLASS2 | colorBack |
+            | LINE_FRONT / LINE_BACK | lineFront / lineBack |
+            | LENG_LONG / LENG_SHORT / THICK | lengthLong / lengthShort / thickness |
+            | MARK_CODE_FRONT / MARK_CODE_BACK | markFront / markBack |
+            | MARK_CODE_FRONT_ANAL / MARK_CODE_BACK_ANAL | markFrontDescription / markBackDescription |
+            | MARK_CODE_FRONT_IMG / MARK_CODE_BACK_IMG | markFrontImage / markBackImage |
+            | IMG_REGIST_TS | imageRegistDate |
+            | FORM_CODE_NAME | formName |
+            | CLASS_NO | classCode |
+            | STD_CD | stdCode |
+          properties:
+            shape: { type: string, nullable: true, description: '모양 (원본 DRUG_SHAPE, 예: 원형, 장방형)' }
+            color: { type: string, nullable: true, description: '앞면 색상 (원본 COLOR_CLASS1). 여러 색이면 "빨강, 투명"처럼 한 값. 뒷면 색상은 extra.colorBack' }
+            printFront: { type: string, nullable: true, description: '앞면 각인 (원본 PRINT_FRONT). 로고 등 마크는 "마크"로 표기됨 (예: 마크G0.5), 마크 설명은 extra.markFrontDescription' }
         permit:
           type: object
           description: 허가 이력
@@ -528,6 +606,23 @@ components:
             sideEffect: { type: string, nullable: true }
             openDate: { type: string, nullable: true }
             updateDate: { type: string, nullable: true }
+            easyText:
+              type: string
+              nullable: true
+              description: |
+                위 6개 항목을 Gemini 로 쉽게 다시 쓴 글. 원문에 있는 항목만 아래 순서·방식으로, 각 항목은 "항목명: 내용"으로 시작합니다.
+                | 항목 | 방식 |
+                |---|---|
+                | 효능 | 한 문장으로 요약 |
+                | 복용법 | 원문 그대로 (숫자는 절대 바꾸지 않음) |
+                | 경고 | 내용은 그대로, 쉬운 말로 |
+                | 주의사항 | 빠짐없이, 비슷한 대상끼리 묶어서 (다음 줄부터 "- 묶음 이름: 내용") |
+                | 상호작용 | 대표 2~3개 |
+                | 부작용 | 대표 증상 2~3개 + "이럴 땐 그만 드시고 상담하세요" |
+                서버가 결과를 검사해 원문에 없는 숫자·한글 수사(예: "두 알")·없는 항목, 빠뜨린 항목, 복용법 숫자 불일치,
+                경고·주의사항의 숫자 누락, 효능 두 문장 이상, 부작용 안내 문구 누락이 있으면 1번 다시 만들고, 그래도 걸리면 null 입니다.
+                쉬운 안내는 `GET /api/barcode/{barcode}/easy-guide` 로 만듭니다. 바코드 조회는 Gemini 를 호출하지 않고,
+                easy-guide 로 이미 만들어 둔 결과(7일 보관)가 있을 때만 이 값을 채웁니다. 없으면 null 입니다.
         dur:
           type: object
           properties:
@@ -543,7 +638,7 @@ components:
           additionalProperties: true
         sources:
           type: array
-          items: { type: string, enum: [dur, permit, easydrug, hira] }
+          items: { type: string, enum: [dur, permit, easydrug, grain, hira] }
 
     BarcodePackage:
       type: object
@@ -771,3 +866,27 @@ components:
         pairs:
           type: array
           items: { $ref: '#/components/schemas/TabooCheckPair' }
+
+    EasyGuideResponse:
+      type: object
+      required: [status, guide]
+      properties:
+        barcode: { type: string, nullable: true }
+        itemSeq: { type: string, nullable: true }
+        itemName: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [ok, no_source, not_available, not_configured, rejected, error]
+          description: |
+            `ok` 생성됨, `no_source` e약은요 복약 정보 없음, `not_available` 식약처 정보가 이 바코드의 약으로 확인되지 않음,
+            `not_configured` GEMINI_API_KEY 없음, `rejected` 결과가 원문과 달라(숫자·항목 등) 제외(사유는 problems), `error` Gemini 호출 실패
+        guide:
+          type: object
+          properties:
+            easyText: { type: string, nullable: true, description: 쉬운 복약 안내 (UnifiedDrug.guide.easyText 와 같은 형식) }
+        message: { type: string, description: '`status`가 ok 가 아닐 때 안내 문구' }
+        problems:
+          type: array
+          description: '`rejected`일 때 검사에 걸린 내용'
+          items: { type: string }
+        error: { type: string, description: '`error`일 때 Gemini 오류 내용' }

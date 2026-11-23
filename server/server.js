@@ -7,6 +7,7 @@ const { validateBarcode, barcodeMatches, namesConsistent } = require('./lib/barc
 const stdCode = require('./lib/stdCode');
 const { checkPair, extractIngredientNames, ingredientTextsFromDoc } = require('./lib/tabooCheck');
 const { getIngredientTaboo } = require('./lib/durIngredient');
+const { getEasyText, peekEasyText } = require('./lib/easyGuide');
  
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -42,6 +43,8 @@ const paging = (q) => ({
   numOfRows: String(q.rows ?? 10),
 });
  
+// 처리 결과를 { status, body } 로 돌려주는 함수에서 사용
+const reply = (status, body) => ({ status, body });
 const pickParams = (q, keys) => Object.fromEntries(keys.map((k) => [k, q[k]]));
 const isRaw = (q) => q.raw === '1'; // ?raw=1 → 원본 필드도 _raw 로 포함
  
@@ -131,13 +134,14 @@ app.get('/api/drug-overview', wrap(async (req, res) => {
  
 /* ---------- 바코드(13자리) 조회: 하나의 통합 JSON 으로 반환 ---------- */
 
-// 품목기준코드 하나로 4개 조회(DUR 품목 / 허가 / e약은요 / 병용금기)를 합쳐 { status, body } 반환
+// 품목기준코드 하나로 5개 조회(DUR 품목 / 허가 / e약은요 / 낱알식별 / 병용금기)를 합쳐 { status, body } 반환
 async function buildDrugDocument(itemSeq) {
   const common = { itemSeq, numOfRows: '10' };
   const calls = {
     dur: fetchList('dur', OPS.durList, common),
     permit: fetchList('permit', OPS.permitList, common),
     easydrug: fetchList('easydrug', OPS.easyList, common),
+    grain: fetchList('grain', OPS.grainList, common),
     taboo: fetchList('dur', OPS.durTaboo, { itemSeq, numOfRows: '100' }),
   };
   const keys = Object.keys(calls);
@@ -157,7 +161,10 @@ async function buildDrugDocument(itemSeq) {
   const wanted = String(itemSeq);
   const own = (list) => list.filter((it) => it.itemSeq === wanted);
 
-  const merged = mergeBySeq({ dur: own(items('dur')), permit: own(items('permit')), easydrug: own(items('easydrug')) });
+  // 병합 순서 = 같은 필드가 겹칠 때의 우선순위. 낱알식별은 마지막이라 image 는 e약은요 사진이 없을 때만 채운다.
+  const merged = mergeBySeq({
+    dur: own(items('dur')), permit: own(items('permit')), easydrug: own(items('easydrug')), grain: own(items('grain')),
+  });
   const base = merged.find((m) => m.itemSeq === wanted);
   if (!base) {
     return { status: 404, body: { message: `식약처 API에서 itemSeq ${itemSeq} 의 정보를 찾지 못했습니다.`, errors } };
@@ -173,7 +180,7 @@ async function buildDrugDocument(itemSeq) {
 }
 
 /* ---------- 조회 결과 캐시 (품목기준코드 기준) ----------
- * 바코드 1건 조회 = 포털 호출 4회(DUR 품목 / 허가 / e약은요 / 병용금기)라서, 같은 약을 반복 조회하면
+ * 바코드 1건 조회 = 포털 호출 5회(DUR 품목 / 허가 / e약은요 / 낱알식별 / 병용금기)라서, 같은 약을 반복 조회하면
  * 일일 트래픽을 빠르게 소모한다. 의약품 정보는 자주 바뀌지 않으므로 결과를 메모리에 보관한다.
  *  - 동시에 같은 약을 조회하면 진행 중인 요청 하나를 공유한다.
  *  - 정상(200)과 "식약처에 정보 없음(404)"만 보관한다. 부분 실패(errors)·오류는 다음 요청에서 재시도한다.
@@ -269,29 +276,26 @@ const TABOO_CHECK_USAGE =
 app.get('/api/barcode/taboo-check', wrap(tabooCheckFromQuery));
 
 // GET /api/barcode/8806411123459
-app.get('/api/barcode/:barcode', wrap(async (req, res) => {
-  // "taboo-check{...}" 처럼 병용금기 확인 요청이 경로에 잘못 붙어 온 경우 사용법 안내
-  if (req.params.barcode.startsWith('taboo-check')) {
-    return res.status(400).json({ message: `병용금기 확인 요청 형식이 올바르지 않습니다. ${TABOO_CHECK_USAGE}` });
-  }
-  const check = validateBarcode(req.params.barcode);
-  if (!check.ok) return res.status(400).json({ message: check.message });
+// 바코드 1개 → 통합 의약품 문서 { status, body } (GET /api/barcode/:barcode 와 easy-guide 가 함께 사용)
+async function lookupBarcodeDocument(input) {
+  const check = validateBarcode(input);
+  if (!check.ok) return reply(400, { message: check.message });
 
   const found = await resolveBarcode(check.barcode);
   const { tried } = found;
 
   if (found.records.length === 0) {
     if (tried.some((t) => t.status === 'filter_unsupported')) {
-      return res.status(503).json({
+      return reply(503, {
         message: '표준코드 직접 조회 조건이 적용되지 않았습니다. `node scripts/build-stdcode-index.js` 로 조회표를 만든 뒤 다시 시도하세요.',
         barcode: check.barcode, tried,
       });
     }
     const attempted = tried.filter((t) => t.status !== 'skipped');
     if (attempted.length > 0 && attempted.every((t) => t.status === 'error')) {
-      return res.status(500).json({ message: '표준코드 조회에 모두 실패했습니다.', barcode: check.barcode, tried });
+      return reply(500, { message: '표준코드 조회에 모두 실패했습니다.', barcode: check.barcode, tried });
     }
-    return res.status(404).json({
+    return reply(404, {
       message: check.isKoreanDrugCode
         ? '일치하는 의약품을 찾지 못했습니다.'
         : '국내 의약품 표준코드(880으로 시작)가 아닙니다. 일반 상품 바코드는 조회할 수 없습니다.',
@@ -301,7 +305,7 @@ app.get('/api/barcode/:barcode', wrap(async (req, res) => {
 
   const withSeq = found.records.filter((r) => r.itemSeq);
   if (withSeq.length === 0) {
-    return res.status(404).json({
+    return reply(404, {
       message: '표준코드는 확인되었으나 품목기준코드가 없어 의약품 정보를 연결할 수 없습니다.',
       barcode: check.barcode, package: toPackage(found.records[0]), tried,
     });
@@ -310,7 +314,7 @@ app.get('/api/barcode/:barcode', wrap(async (req, res) => {
   // 같은 바코드가 여러 품목에 매칭되는 경우는 드물지만, 첫 번째를 통합하고 후보 전체를 함께 제공
   const itemSeqs = [...new Set(withSeq.map((r) => r.itemSeq))];
   const { status, body } = await getDrugDocument(itemSeqs[0]);
-  if (status !== 200 && status !== 404) return res.status(status).json({ ...body, barcode: check.barcode, tried });
+  if (status !== 200 && status !== 404) return reply(status, { ...body, barcode: check.barcode, tried });
 
   const primary = withSeq.find((r) => r.itemSeq === itemSeqs[0]);
 
@@ -340,8 +344,13 @@ app.get('/api/barcode/:barcode', wrap(async (req, res) => {
         errors: body.errors ?? {},
       };
 
-  res.json({
-    ...doc,
+  // 쉬운 복약 안내: 여기서는 만들지 않고(Gemini 호출 없음), easy-guide 엔드포인트로 이미 만들어 둔 결과만 넣는다.
+  // 캐시된 문서 객체를 바꾸지 않도록 복사해서 넣는다.
+  const easy = detail === 'included' ? peekEasyText(doc.itemSeq, doc.guide) : null;
+  const out = easy ? { ...doc, guide: { ...doc.guide, easyText: easy.easyText } } : doc;
+
+  return reply(200, {
+    ...out,
     ...(detail !== 'included' && { notice: DETAIL_NOTICES[detail] }),
     lookup: {
       barcode: check.barcode,
@@ -352,6 +361,49 @@ app.get('/api/barcode/:barcode', wrap(async (req, res) => {
       candidates: itemSeqs.map((seq) => ({ itemSeq: seq, itemName: seq === doc.itemSeq ? doc.itemName : null })),
       package: toPackage(primary),
     },
+  });
+}
+
+app.get('/api/barcode/:barcode', wrap(async (req, res) => {
+  // "taboo-check{...}" 처럼 병용금기 확인 요청이 경로에 잘못 붙어 온 경우 사용법 안내
+  if (req.params.barcode.startsWith('taboo-check')) {
+    return res.status(400).json({ message: `병용금기 확인 요청 형식이 올바르지 않습니다. ${TABOO_CHECK_USAGE}` });
+  }
+  const { status, body } = await lookupBarcodeDocument(req.params.barcode);
+  res.status(status).json(body);
+}));
+
+/* ---------- 쉬운 복약 안내 (Gemini) ----------
+ * GET /api/barcode/8806411123459/easy-guide
+ * e약은요 복약 정보(효능·복용법·경고·주의사항·상호작용·부작용)를 Gemini 로 쉽게 다시 쓴 글을 돌려준다. (lib/easyGuide.js)
+ *  - 식약처 상세 정보가 이 바코드의 약으로 확인된 경우(lookup.detail = included)에만 만든다.
+ *  - 처음 요청한 약은 몇 초 걸릴 수 있다. 결과는 7일간 보관하고, 이후 바코드 조회의 guide.easyText 에도 들어간다.
+ */
+const EASY_GUIDE_MESSAGES = {
+  no_source: 'e약은요 복약 정보가 없는 의약품이라 쉬운 안내를 만들 수 없습니다.',
+  not_available: '식약처 복약 정보가 이 바코드의 의약품으로 확인되지 않아 쉬운 안내를 만들지 않았습니다.',
+  not_configured: 'Gemini API 키가 설정되지 않았습니다. 서버 .env 에 GEMINI_API_KEY 를 추가하세요.',
+  rejected: '요약 결과가 원문과 달라(숫자·항목 등) 제외했습니다. 원문 복약 정보를 확인하세요.',
+  error: '쉬운 안내를 만들지 못했습니다. 잠시 후 다시 시도하세요.',
+};
+const EASY_GUIDE_HTTP = { ok: 200, no_source: 200, not_available: 200, rejected: 200, not_configured: 503, error: 502 };
+
+app.get('/api/barcode/:barcode/easy-guide', wrap(async (req, res) => {
+  const { status, body } = await lookupBarcodeDocument(req.params.barcode);
+  if (status !== 200) return res.status(status).json(body); // 바코드 오류·의약품 없음 등은 바코드 조회와 같은 응답
+
+  const base = { barcode: body.lookup?.barcode ?? null, itemSeq: body.itemSeq, itemName: body.itemName };
+  const e = body.lookup?.detail === 'included'
+    ? await getEasyText(body.itemSeq, body.guide)
+    : { easyText: null, status: 'not_available' };
+
+  res.status(EASY_GUIDE_HTTP[e.status] ?? 502).json({
+    ...base,
+    status: e.status,
+    guide: { easyText: e.easyText },
+    ...(e.status !== 'ok' && { message: EASY_GUIDE_MESSAGES[e.status] ?? e.status }),
+    ...(e.problems?.length && { problems: e.problems }),
+    ...(e.error && { error: e.error }),
   });
 }));
 
@@ -486,12 +538,13 @@ function tabooCheckFromQuery(req, res) {
   return runTabooCheck(list, res);
 }
 
-async function runTabooCheck(list, res) {
+// 바코드 목록 → 병용금기 판정 { status, body } (taboo-check GET/POST 가 함께 사용)
+async function computeTabooCheck(list) {
   if (list.length < 2) {
-    return res.status(400).json({ message: `바코드를 2개 이상 보내야 합니다. ${TABOO_CHECK_USAGE}` });
+    return reply(400, { message: `바코드를 2개 이상 보내야 합니다. ${TABOO_CHECK_USAGE}` });
   }
   if (list.length > TABOO_CHECK_MAX) {
-    return res.status(400).json({ message: `한 번에 최대 ${TABOO_CHECK_MAX}개까지 확인할 수 있습니다.` });
+    return reply(400, { message: `한 번에 최대 ${TABOO_CHECK_MAX}개까지 확인할 수 있습니다.` });
   }
 
   // DUR 성분정보 병용금기 전체 목록 (실패해도 품목 목록만으로 판정을 계속하고, 확정할 수 없는 쌍은 unknown)
@@ -580,7 +633,7 @@ async function runTabooCheck(list, res) {
     message = '입력한 의약품 사이에 식약처 DUR 병용금기 정보가 없습니다.';
   }
 
-  res.json({
+  return reply(200, {
     status,
     message,
     notice: '식약처 DUR 병용금기 기준의 참고 정보입니다. 효능군 중복·연령·임부 금기 등은 포함하지 않으며, 복용 판단은 의사·약사와 상의하세요.',
@@ -594,6 +647,11 @@ async function runTabooCheck(list, res) {
     uncheckedPairs,
     pairs,
   });
+}
+
+async function runTabooCheck(list, res) {
+  const { status, body } = await computeTabooCheck(list);
+  res.status(status).json(body);
 }
 
 // JSON 본문 오류를 HTML 대신 JSON 으로 응답

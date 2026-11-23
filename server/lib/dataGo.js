@@ -3,6 +3,7 @@ const SERVICES = {
   permit: 'https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService08',
   easydrug: 'https://apis.data.go.kr/1471000/DrbEasyDrugInfoService',
   irdnt: 'https://apis.data.go.kr/1471000/DURIrdntInfoService03', // DUR 성분정보
+  grain: 'https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03', // 의약품 낱알식별
 };
 
 async function callApi(service, operation, params = {}) {
