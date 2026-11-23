@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "test:gemini": "node scripts/test-gemini.js",
+    "test:easy": "node scripts/test-easy-guide.js",
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js"
   },

@@ -41,6 +41,23 @@ const ALIASES = {
   openDe: 'openDate',
   updateDe: 'updateDate',
   itemImage: 'image',
+  // 낱알식별 (MdcinGrnIdntfcInfoService03) - 앞면/뒷면 쌍은 printFront/printBack 처럼 Front/Back 으로 맞춤
+  drugShape: 'shape',
+  colorClass1: 'color',          // 앞면 색상 (여러 색이면 "빨강, 투명"처럼 한 값)
+  colorClass2: 'colorBack',      // 뒷면 색상
+  markCodeFront: 'markFront',    // 앞면 마크 코드
+  markCodeBack: 'markBack',
+  markCodeFrontAnal: 'markFrontDescription', // 마크 설명
+  markCodeBackAnal: 'markBackDescription',
+  markCodeFrontImg: 'markFrontImage',        // 마크 이미지 URL
+  markCodeBackImg: 'markBackImage',
+  lengLong: 'lengthLong',        // 장축 크기 (mm)
+  lengShort: 'lengthShort',      // 단축 크기 (mm)
+  thick: 'thickness',            // 두께 (mm)
+  imgRegistTs: 'imageRegistDate', // 사진 등록일
+  formCodeName: 'formName',      // 제형 (DUR 품목정보의 FORM_NAME 과 같은 이름)
+  classNo: 'classCode',          // 분류번호 (DUR 품목정보의 CLASS_CODE 와 같은 이름)
+  stdCd: 'stdCode',              // 표준코드 (13자리 바코드)
   // 병용금기
   prohbtContent: 'prohibitContent',
   mixtureIngrKorName: 'mixIngrKorName',
@@ -86,6 +103,7 @@ const PARAM_MAP = {
   permit: { itemName: 'item_name', entpName: 'entp_name', itemSeq: 'item_seq' },
   easydrug: {},
   irdnt: {},
+  grain: { itemName: 'item_name', entpName: 'entp_name', itemSeq: 'item_seq' },
 };
 
 function toServiceParams(service, params = {}) {
