@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../core/theme/app_theme.dart';
-import 'mock_drug_repository.dart';
 import '../core/screens/drug_detail_screen.dart';
+import '../core/screens/notification_drug_list_screen.dart';
+import '../services/intake_actions.dart';
+import 'mock_drug_repository.dart';
+import '../core/screens/intake_history_screen.dart';
 
 void main() => runApp(const DevApp());
 
@@ -32,26 +36,56 @@ class TestHomeScreen extends StatelessWidget {
         child: Column(
           children: [
             ElevatedButton(
-                onPressed: () async {
-                  final drug = await MockDrugRepository().getById('100000001');
-                  if (drug == null || !context.mounted) return;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => DrugDetailScreen(drug: drug),
-                    ),
-                  );
-                },
+              onPressed: () async {
+                final drug = await MockDrugRepository().getById('100000001');
+                if (drug == null || !context.mounted) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DrugDetailScreen(drug: drug),
+                  ),
+                );
+              },
               child: const Text('약 상세 (TTS)'),
             ),
             const SizedBox(height: 12),
             ElevatedButton(
-              onPressed: () => _todo(context, '알림 약 목록'),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => NotificationDrugListScreen(
+                      target: IntakeTarget(
+                        scheduleId: 1,
+                        scheduledAt: DateTime.now(),
+                        medicineIds: const [1, 2],
+                      ),
+                      // DB 대신 가짜 데이터로 화면만 확인
+                      loadItems: (ids) async => [
+                        for (final id in ids)
+                          NotificationDrugItem(id: id, name: '예시 약 $id'),
+                      ],
+                      markTaken: (id, at) async {
+                        await Future.delayed(const Duration(milliseconds: 300));
+                      },
+                    ),
+                  ),
+                );
+              },
+
               child: const Text('알림 약 목록'),
             ),
             const SizedBox(height: 12),
+
             ElevatedButton(
-              onPressed: () => _todo(context, '복용 기록'),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const IntakeHistoryScreen(),
+                  ),
+                );
+              },
               child: const Text('복용 기록 확인'),
             ),
           ],
