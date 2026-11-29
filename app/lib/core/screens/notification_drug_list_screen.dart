@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../../data/repositories/intake_log_repository.dart';
 import '../../data/repositories/medicine_repository.dart';
 import '../../services/intake_actions.dart';
 import '../constants/app_assets.dart';
+import '../models/drug.dart';
+import 'drug_detail_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
@@ -11,8 +14,36 @@ import '../theme/app_text_styles.dart';
 class NotificationDrugItem {
   final int id;
   final String name;
+  final String? imageUrl; //  낱알 사진 (없으면 대체 아이콘)
+  final String? shape; //     모양 (예: 원형)
+  final String? color; //     색 (예: 하양)
+  final String? printFront; // 앞면 각인 (예: AB)
 
-  const NotificationDrugItem({required this.id, required this.name});
+  /// 카드를 누르면 여는 약 상세 화면의 데이터 (null 이면 상세 화면으로 가지 않음)
+  final Drug? detail;
+
+  const NotificationDrugItem({
+    required this.id,
+    required this.name,
+    this.imageUrl,
+    this.shape,
+    this.color,
+    this.printFront,
+    this.detail,
+  });
+
+  /// "하양 · 원형 · 각인 AB" 처럼 생김새 한 줄. 정보가 하나도 없으면 null
+  String? get appearanceText {
+    String? clean(String? v) =>
+        (v == null || v.trim().isEmpty) ? null : v.trim();
+    final print = clean(printFront);
+    final parts = [
+      clean(color),
+      clean(shape),
+      if (print != null) '각인 $print',
+    ].whereType<String>().toList();
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 }
 
 /// 알림을 눌렀을 때 뜨는 약 목록 화면
@@ -57,7 +88,15 @@ class _NotificationDrugListScreenState
     return [
       for (final m in medicines)
         if (m.id != null) // id가 없는 약은 목록에서 뺀다
-          NotificationDrugItem(id: m.id!, name: m.name),
+          NotificationDrugItem(
+            id: m.id!,
+            name: m.name,
+            imageUrl: m.image,
+            shape: m.shape,
+            color: m.color,
+            printFront: m.printFront,
+            detail: Drug.fromMedicine(m),
+          ),
     ];
   }
 
@@ -82,9 +121,8 @@ class _NotificationDrugListScreenState
     } catch (e) {
       debugPrint('[약 목록] 먹었어요 저장 실패: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('기록하지 못했어요. 다시 눌러 주세요.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('기록하지 못했어요. 다시 눌러 주세요.')));
     } finally {
       if (mounted) setState(() => _saving.remove(id));
     }
@@ -128,10 +166,18 @@ class _NotificationDrugListScreenState
                 const SizedBox(height: 16),
                 for (final item in items) ...[
                   _MedicineCard(
-                    name: item.name,
+                    item: item,
                     taken: _taken.contains(item.id),
                     saving: _saving.contains(item.id),
                     onTaken: () => _markTaken(item.id),
+                    onOpenDetail: item.detail == null
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  DrugDetailScreen(drug: item.detail!),
+                            ),
+                          ),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -144,48 +190,81 @@ class _NotificationDrugListScreenState
   }
 }
 
-/// 약 카드: 대체 아이콘 + 이름 + 먹었어요 버튼
+/// 약 카드: 낱알 사진(없으면 대체 아이콘) + 이름 + 생김새 + 먹었어요 버튼
+/// 사진·이름 부분을 누르면 약 상세 화면(쉬운 설명, 읽어 주기)으로 간다
 class _MedicineCard extends StatelessWidget {
-  final String name;
+  final NotificationDrugItem item;
   final bool taken;
   final bool saving;
   final VoidCallback onTaken;
+  final VoidCallback? onOpenDetail;
 
   const _MedicineCard({
-    required this.name,
+    required this.item,
     required this.taken,
     required this.saving,
     required this.onTaken,
+    this.onOpenDetail,
   });
 
   @override
   Widget build(BuildContext context) {
+    final url = item.imageUrl;
+    final hasImage = url != null && url.trim().isNotEmpty;
+    final appearance = item.appearanceText;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(
-                    color: AppColors.imageBackground,
-                    shape: BoxShape.circle,
+            InkWell(
+              onTap: onOpenDetail,
+              borderRadius: BorderRadius.circular(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 낱알 사진: 어떤 약을 먹을지 눈으로 확인하도록 크게 보여 준다
+                  if (hasImage) ...[
+                    _PillPhoto(url: url),
+                    const SizedBox(height: 12),
+                  ],
+                  Row(
+                    children: [
+                      if (!hasImage) ...[
+                        const _PillIcon(),
+                        const SizedBox(width: 16),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(item.name, style: AppTextStyles.itemTitle),
+                            if (appearance != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                appearance,
+                                style: AppTextStyles.body.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      // 누르면 상세 화면으로 간다는 표시
+                      if (onOpenDetail != null)
+                        Image.asset(
+                          AppAssets.icChevronRight,
+                          width: 24,
+                          height: 24,
+                          color: AppColors.textSecondary,
+                        ),
+                    ],
                   ),
-                  alignment: Alignment.center,
-                  child: Image.asset(
-                    AppAssets.icPillFilled,
-                    width: 36,
-                    height: 36,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(child: Text(name, style: AppTextStyles.itemTitle)),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             if (taken)
@@ -201,8 +280,9 @@ class _MedicineCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     '복용 완료',
-                    style: AppTextStyles.itemTitle
-                        .copyWith(color: AppColors.statusDone),
+                    style: AppTextStyles.itemTitle.copyWith(
+                      color: AppColors.statusDone,
+                    ),
                   ),
                 ],
               )
@@ -216,6 +296,59 @@ class _MedicineCard extends StatelessWidget {
                 child: const Text('먹었어요'),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 사진이 없을 때 쓰는 대체 아이콘
+class _PillIcon extends StatelessWidget {
+  const _PillIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: const BoxDecoration(
+        color: AppColors.imageBackground,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Image.asset(
+        AppAssets.icPillFilled,
+        width: 36,
+        height: 36,
+        color: AppColors.textSecondary,
+      ),
+    );
+  }
+}
+
+/// 낱알 사진. 불러오는 중·실패(오프라인 등)에는 대체 아이콘을 보여 준다
+class _PillPhoto extends StatelessWidget {
+  final String url;
+  const _PillPhoto({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    const placeholder = Center(child: _PillIcon());
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 140,
+        width: double.infinity,
+        color: AppColors.imageBackground,
+        child: Image.network(
+          url,
+          fit: BoxFit.contain,
+          loadingBuilder: (_, child, progress) =>
+              progress == null ? child : placeholder,
+          errorBuilder: (_, error, _) {
+            debugPrint('[약 목록] 사진 불러오기 실패: $url ($error)');
+            return placeholder;
+          },
         ),
       ),
     );

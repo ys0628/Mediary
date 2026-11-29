@@ -16,7 +16,7 @@ class AppDatabase {
     final path = join(await getDatabasesPath(), 'medi_app.db');
     return openDatabase(
       path,
-      version: 2,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -33,6 +33,8 @@ class AppDatabase {
             image TEXT,
             shape TEXT,
             color TEXT,
+            print_front TEXT,
+            use_method TEXT,
             created_at TEXT NOT NULL
           )
         ''');
@@ -70,7 +72,25 @@ class AppDatabase {
           await db.execute('ALTER TABLE medicine ADD COLUMN shape TEXT');
           await db.execute('ALTER TABLE medicine ADD COLUMN color TEXT');
         }
+        if (oldVersion < 4) {
+          // 3: 앞면 각인 (서버 appearance.printFront)
+          // 4: 원문 복용법 (서버 guide.useMethod)
+          // 개발 중 버전 3 에 print_front 만 추가된 DB가 있어, 두 칸 모두 없는 것만 추가한다
+          await _addColumnIfMissing(db, 'medicine', 'print_front', 'TEXT');
+          await _addColumnIfMissing(db, 'medicine', 'use_method', 'TEXT');
+        }
       },
     );
+  }
+
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String type,
+  ) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    if (cols.any((c) => c['name'] == column)) return;
+    await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
   }
 }

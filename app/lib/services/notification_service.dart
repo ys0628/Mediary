@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -17,6 +18,11 @@ class NotificationService {
 
   /// 앱이 켜져 있을 때 알림을 누르면 여기에 payload가 들어옴
   final ValueNotifier<String?> tappedPayload = ValueNotifier(null);
+
+  /// 앱이 켜져 있을 때 알림을 누를 때마다 payload 가 흘러나옴.
+  /// (ValueNotifier 는 같은 알림을 두 번 누르면 알리지 않으므로 화면 이동에는 이것을 쓴다)
+  final StreamController<String?> _taps = StreamController.broadcast();
+  Stream<String?> get taps => _taps.stream;
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _plugin.resolvePlatformSpecificImplementation<
@@ -62,6 +68,7 @@ class NotificationService {
         }
         debugPrint('알림 탭(실행 중): ${response.payload}');
         tappedPayload.value = response.payload;
+        _taps.add(response.payload);
       },
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
