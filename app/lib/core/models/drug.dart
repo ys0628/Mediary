@@ -1,3 +1,5 @@
+import '../../data/models/medicine.dart';
+
 /// 약 하나의 정보. drugs_mock.json 한 항목과 같은 모양.
 class Drug {
   final String id; //          itemSeq (품목기준코드, 문자열)
@@ -24,6 +26,18 @@ class Drug {
 
   /// 쉬운 설명이 실제로 있는지 (null이거나 빈 글자면 false)
   bool get hasEasyText => easyText != null && easyText!.trim().isNotEmpty;
+
+  /// 내 약(DB에 저장된 약) → 화면용 약 정보. 병용금기는 저장하지 않아 빈 목록
+  factory Drug.fromMedicine(Medicine m) => Drug(
+    id: m.itemSeq,
+    name: m.name,
+    imageUrl: m.image,
+    useMethod: m.useMethod,
+    easyText: m.easyText,
+    shape: m.shape,
+    color: m.color,
+    printFront: m.printFront,
+  );
 
   factory Drug.fromJson(Map<String, dynamic> json) {
     final basic = (json['basic'] as Map<String, dynamic>?) ?? {};

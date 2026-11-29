@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 개발용: 로컬 서버(http://localhost:3000 등)에 http 로 접속할 수 있게 허용. 디버그 빌드에만 적용된다 -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

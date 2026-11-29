@@ -6,6 +6,7 @@ import '../core/screens/notification_drug_list_screen.dart';
 import '../services/intake_actions.dart';
 import 'mock_drug_repository.dart';
 import '../core/screens/intake_history_screen.dart';
+import '../core/screens/barcode_scan_screen.dart';
 
 void main() => runApp(const DevApp());
 
@@ -74,6 +75,19 @@ class TestHomeScreen extends StatelessWidget {
               },
 
               child: const Text('알림 약 목록'),
+            ),
+            const SizedBox(height: 12),
+
+            ElevatedButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const BarcodeScanScreen(),
+                  ),
+                );
+              },
+              child: const Text('바코드로 약 찾기'),
             ),
             const SizedBox(height: 12),
 
